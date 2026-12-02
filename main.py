@@ -145,7 +145,12 @@ def main():
             prev_images.clear()
             decoded_matrix = matrix_to_decoded_matrix(matrix, False)
             images = [("", decoded_matrix)]
-            duration = frame_duration_s(pace, frame_period)
+            # duration = frame_duration_s(pace, frame_period)
+            # oups duration was flase, better like that now
+            if repeat_first_field:
+                duration = frame_duration_s(pace, frame_period) * 1.5
+            else:
+                duration = frame_duration_s(pace, frame_period)
         else:
             top_not_inter, bot_not_inter = matrix_to_decoded_matrix(matrix, True)
             if top_field_first:
