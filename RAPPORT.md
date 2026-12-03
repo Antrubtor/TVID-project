@@ -15,44 +15,52 @@
 
 ### A:
 
-1) Après avoir visualisé toutes les videos, s'il faut en choisir une nous utiliserons `pendulum.m2v`, vu que dans la visualisation avec VLC le K du OK ne s'affiche pas comme on l'a vu en cours, ainsi que du jaggies.
+1) Après avoir visualisé toutes les vidéos, s'il faut en choisir une nous utiliserons `pendulum.m2v`, vu que dans la visualisation avec VLC le K du OK ne s'affiche pas comme on l'a vu en cours, ainsi que du jaggies.
 ```
 vlc -V x11 videos/elementary/pendulum.m2v
 vlc -V xvideo videos/elementary/pendulum.m2v
 ```
 
-2) Notre `setup.sh` fait déjà cette étape.
-```
+2) Fait ! (`scripts/setup.sh`, PGM dans `encoded_images/pendulum/`)
+```sh
 ./mpeg2dec/src/mpeg2dec -o pgm videos/elementary/pendulum.m2v
 ```
 
-3) Voici le fichier `encoded_images/pendulum/0.pgm`
+3) Par exemple pour ce pgm: `encoded_images/pendulum/0.pgm`
 ```
-P5 # cette ligne donne le type de la structure (c'est un magic number) et P5 indique que c'est un PGM
-720 720 # (witdh) (3/2 * height)
+P5 # cette ligne donne le type de la structure et P5 indique que c'est un PGM
+720 720 # (width) (3/2 * height)
 255 # la valeur maximale pour encoder les couleurs (profondeur)
-BINAIRE # chaque pixel est codé par 1 ou 2 octets selon que la valeur maximale soit strictement inférieure (1 octet), ou bien supérieure ou égale à 256 (2 octets) // source: https://fr.wikipedia.org/wiki/Portable_pixmap
+BINAIRE # chaque pixel est codé par 1 ou 2 octets selon que la valeur maximale soit strictement inférieure (1 octet), ou bien supérieure ou égale à 256 (2 octets) (source: https://fr.wikipedia.org/wiki/Portable_pixmap)
 ```
-Pour le sampling mode nous sommes en 4:2:0 (Y full res, U et V font la width/2 et height/2)
 
-4)
-Les flags `progressive_frame`, `top_field_first`, `repeat_first_field` correspondent respectivement aux flags dans le code `PIC_FLAG_PROGRESSIVE_FRAME`, `PIC_FLAG_TOP_FIELD_FIRST`, `PIC_FLAG_REPEAT_FIRST_FIELD` qui sont définis dans `include/mpeg2.h`. On a donc rajouté les logs dans un fichier `CSV` pour chaque images dans `src/mpeg2dec.c` au moment de la fin du traitement de chaque images.
+Structure du fichier :
+* les 480 premières lignes contiennent la luma Y (720x480)
+* les 240 lignes suivantes contiennent la chroma : chaque ligne contient une ligne de U (360 octets sur la moitié gauche) suivie d'une ligne de V (360 octets sur la moitié droite)
 
-5) L'une des premières version naïve (disponible [ici](https://github.com/Antrubtor/TVID-project/blob/17396d148d8f60ea6fd9c1c6ee8921330f19cde3/src/pgm_to_decoded_matrix.py)) fonctionnait (et fonctionne toujours pareil par principe) par :
-* une fonction qui faisait une lecture en binaire du headeur, ainsi que mettre toutes les valeurs de pixel de l'image non décodés dans une matrice.
-* une fonction qui permet de récupérer la valeur Y, U et V pour chaque pixels et en fait la conversion pour au final retourner une matrice décodée.
-* une fonction pour écrire l'image au format P3 de PPM car le plus simple à gérer.
-Pour faire l'application nous avons choisis d'utiliser Python pour sa simplicité, puis dans les versions futures nous avons utilisés Numpy car nous avions été confrontés à des problèmes d'optimisation...
+Format de l'image : résolution 720x480, profondeur 8 bits, sampling mode 4:2:0 (Y en pleine résolution, U et V divisés par 2 en largeur et en hauteur).
 
-6) Pour ajouter des options nous avons utilisé le package `argparse`, et pour l'affichage en séquence nous avons utilisé le package `cv2`.
+4) Fait ! (`src/mpeg2dec.c`, voir `patchs/mpeg2dec.patch`)
 
-7) Le flag `frame_period` correspond à un élément de la struct `mpeg2_sequence_s` étant elle même dans la struct `mpeg2_info_s`. Mais comme nous avions déjà choisi le format `CSV` nous l'avons log pour chaque frame même si la valeur est pour toute les frames de la vidéo.
+5) Fait ! (`yuv_to_rgb` dans `src/converter.py`)
 
-8)
+6) Fait ! (`main.py`)
+L'option `--out <dossier>` écrit chaque image en PPM dans ce dossier. Sans `--out`, les images sont affichées à l'écran.
 
-9)
+7) Fait ! (`main.py`)
+On a ajouté l'option `--pace` qui force la cadence d'affichage en images par seconde, par exemple, pour avoir 10 images par seconde :
+```sh
+uv run main.py encoded_images/pendulum --pace 10
+```
 
-10)
+8) Fait ! (`src/mpeg2dec.c`, voir `patchs/mpeg2dec.patch`)
+
+9) Fait ! (`frame_duration_s` dans `main.py`)
+Priorité : `--pace` si donné, sinon `frame_period` du `logs.csv`, sinon 25 ips par défaut.
+
+10)  Fait ! (`src/converter.py` pour le bob, `main.py` pour les flags)
+Chaque field est converti à ses lignes (paires pour le top, impaires pour le bottom), et les lignes manquantes sont la moyenne des voisines. En 4:2:0 entrelacé la chroma alterne aussi : pour la ligne `y`, on prend la ligne de chroma `2*(y//4)` (top) ou `2*(y//4)+1` (bottom).
+On ne désentrelace que si `progressive_frame` = 0, `top_field_first` donne l'ordre, `repeat_first_field` ajoute une 3e image, et chaque image dure une demi-période de frame. Les flags peuvent être forcés avec `--progressive_frame`, `--top_field_first` et `--repeat_first_field`.
 
 ### B:
 
@@ -68,27 +76,25 @@ Input #0, mpegts, from 'cnn.ts':
 ```
 Le pid du flux vidéo est `0x1422`
 
-2) Dans le fichier `scripts/setup.sh` on a rajouté les commandes pour décoder le flux vidéo en utilisant le pid, un exemple de commande:
-```
-
+2) Fait ! (`scripts/setup.sh`, PGM dans `encoded_images/cnn/`)
+```sh
 ./mpeg2dec/src/mpeg2dec -t 0x1422 -o pgm videos/ts/cnn.ts
 ```
-mais on a aussi ajouté les pids de `ctv.ts`.
 
-3) Quand progressive frame vaut:
-* 1: L'image est "plus nette", sauf que de temps en temps on a des lignes comme si le fichier disait qu'il ne fallait pas désentrelasser alors que si, donc un effet de peigne.
-* 0: L'image fait des sauts de haut en bas, mais est bien désentrelassée
+3) Quand `progressive_frame` vaut:
+* 1: L'image est "plus nette", sauf que de temps en temps on a des lignes comme si le fichier disait qu'il ne fallait pas désentrelacer alors que si, donc un effet de peigne.
+* 0: L'image fait des sauts de haut en bas, mais est bien désentrelacée
 
-4) `progressive_frame` dans `logs.csv` change par blocs de frames entre 0 et 1 et `top_field_first` est toujours égal à 1
-Avec `vlc -V x11 --deinterlace-mode bob videos/ts/cnn.ts` on ne voit aucune différence entre les moments où `progressive_frame` est à 0 et 1, comme si elle était forcée à 1.
+4) `progressive_frame` dans `logs.csv` change par blocs de frames entre 0 et 1, et `top_field_first` est toujours égal à 1.
+Avec `vlc -V x11 --deinterlace-mode bob videos/ts/cnn.ts`, VLC fait comme notre programme : il ne désentrelace que les frames marquées `progressive_frame = 0`.
 
-5) Dans aucune des vidéos le flag `progressive_sequence` est set à 1 mais on a quand même des progressive_frame a 1 dans la vidéo de cnn. Donc l'encodeur a renvoyé de mauvaises valeurs.
+5) `progressive_sequence` vaut 0 dans toutes les vidéos : la séquence se déclare entrelacée, ce qui autorise des frames progressives ou entrelacées. Mais dans cnn, les frames marquées `progressive_frame = 1` ont un effet de peigne, donc elles sont en réalité entrelacées. L'encodeur semble avoir confondu « image codée en mode frame » (ou « image avec peu de mouvement ») avec « image progressive » : `progressive_frame` décrit la source (les deux fields capturés au même instant), pas la façon de coder l'image.
 
-6) Nous avons implémenté `uv run main.py encoded_images/cnn --progressive_frame 0` pour forcer la valeur de progressive_frame, du coup toute la vidéo est bien désentrelassée !
+6) Si `progressive_sequence = 0`, on ignore `progressive_frame` et on désentrelace toutes les frames (comme VLC avec `--deinterlace=1`). Dans notre programme, ça revient à `uv run main.py encoded_images/cnn --progressive_frame 0`, et toute la vidéo est bien désentrelacée.
 
 ### C:
 
-1) `ffprobe cnn.ts` nous donne cette sortie:
+1) `ffprobe videos/ts/ctv.ts` nous donne cette sortie:
 ```
 Input #0, mpegts, from 'ctv.ts':
   Duration: 00:02:28.86, start: 43417.464456, bitrate: 9928 kb/s
@@ -126,31 +132,24 @@ Input #0, mpegts, from 'ctv.ts':
   No Program
   Stream #0:0[0x12]: Data: epg, start 43417.464456
 ```
-Le pid du flux de la 3ème vidéo est `0x3fd`
+Les programmes vidéo sont 100, 101 et 102. Le PID du 3ᵉ flux vidéo est `0x3fd`.
 
-2) Notre `scripts/setup.sh` démultiplexe déjà ce stream avec:
-```
+2) Fait ! (`scripts/setup.sh`, PGM dans `encoded_images/ctv3/`)
+```sh
 ./mpeg2dec/src/mpeg2dec -t 0x3fd -o pgm videos/ts/ctv.ts
 ```
-Encore une fois `progressive_frame` alterne entre 0 et 1, par contre `progressive_sequence` est correcte. Donc `uv run main.py encoded_images/ctv3 --progressive_frame 0` corrige les problèmes.
 
-3) Le jeu d'acteur est absolument incroyable mais quand les effets sur le gateau sont affichés et que l'on regarde frame par frame on a l'impression que la fille déplace d'avant en arrière une crèpe sur sa poele. En gros les images ne sont pas dans l'ordre, alors qu'il n'y a pas cet effet sur vlc. L'effet à du être rajouté en top field first alors que notre vidéo est en bottom field first, ce qui donne cet effet lorsque la séquence a été rajoutée.
+3) Pendant l'effet spécial sur le gâteau, quand on regarde field par field, l'image avance puis recule un peu à chaque frame : on dirait que la fille fait des allers-retours avec une crêpe dans sa poêle. Le reste de la vidéo avance normalement. Au montage, l'effet a dû être rendu puis ré-entrelacé avec le mauvais ordre de fields, alors que le flux est bottom field first.
 
-4) Avec la question C)1) on peut voir que l'id du premier flux vidéo est `0x3e9`
+4) Avec la question C)1) on peut voir que le PID du premier flux vidéo est `0x3e9`
 
-5)
-```
+5) Fait ! (`scripts/setup.sh`, PGM dans `encoded_images/ctv1/`)
+```sh
 ./mpeg2dec/src/mpeg2dec -t 0x3e9 -o pgm videos/ts/ctv.ts
 ```
-Il ne faut pas trust `progressive_frame` ni `progressive_sequence`, car à vue d'oeil les images ne sont pas entrelassées. Donc `uv run main.py encoded_images/ctv1 --progressive_frame 1` a le bon rendu.
+Ici les flags sont fiables : on lance simplement `uv run main.py encoded_images/ctv1`.
 
-6) `progressive_sequence` est faux, les frames sont techhniquement toutes progressives MAIS avec des particularitées:
-
-Si `top_field_first` = 0 et `repeat_first_field` = 0 et `progressive_frame` = 0 : on affiche l'image 1 fois (durée normale de 2 trames)
-Si `top_field_first` = 1 et `repeat_first_field` = 1 et `progressive_frame` = 0 : on affiche l'image 1.5 fois (3 trames)
-Si `top_field_first` = 0 et `repeat_first_field` = 0 et `progressive_frame` = 1 : on affiche l'image 1 fois (durée normale de 2 trames, en progressif)
-Si `top_field_first` = 0 et `repeat_first_field` = 1 et `progressive_frame` = 1 : on affiche l'image 2 fois (4 trames)
-Si `top_field_first` = 1 et `repeat_first_field` = 1 et `progressive_frame` = 1 : on affiche l'image 3 fois (6 trames)
+6) Contrairement aux autres vidéos, `repeat_first_field` vaut parfois 1 et `top_field_first` change d'une frame à l'autre. On a l'impression que sur les images progressives, ces deux flags suivent un motif qui se répète : (`top_field_first`, `repeat_first_field`) = (0,0), (0,1), (1,0), (1,1).
 
 ### D:
 
