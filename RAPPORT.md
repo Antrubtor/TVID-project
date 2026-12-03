@@ -42,12 +42,22 @@ Format de l'image : résolution 720x480, profondeur 8 bits, sampling mode 4:2:0 
 
 4) Fait ! (`src/mpeg2dec.c`, voir `patchs/mpeg2dec.patch`)
 
+Les flags `progressive_frame`, `top_field_first`, `repeat_first_field` correspondent respectivement aux flags dans le code `PIC_FLAG_PROGRESSIVE_FRAME`, `PIC_FLAG_TOP_FIELD_FIRST`, `PIC_FLAG_REPEAT_FIRST_FIELD` qui sont définis dans `include/mpeg2.h`. On a donc rajouté les logs dans un fichier `CSV` pour chaque images dans `src/mpeg2dec.c` au moment de la fin du traitement de chaque images.
+
 5) Fait ! (`yuv_to_rgb` dans `src/converter.py`)
+
+L'une des premières version naïve (disponible [ici](https://github.com/Antrubtor/TVID-project/blob/17396d148d8f60ea6fd9c1c6ee8921330f19cde3/src/pgm_to_decoded_matrix.py)) fonctionnait (et fonctionne toujours pareil par principe) par :
+* une fonction qui faisait une lecture en binaire du headeur, ainsi que mettre toutes les valeurs de pixel de l'image non décodés dans une matrice.
+* une fonction qui permet de récupérer la valeur Y, U et V pour chaque pixels et en fait la conversion pour au final retourner une matrice décodée.
+Pour faire l'application nous avons choisis d'utiliser Python pour sa simplicité, puis dans les versions futures nous avons utilisés Numpy car nous avions été confrontés à des problèmes d'optimisation...
 
 6) Fait ! (`main.py`)
 L'option `--out <dossier>` écrit chaque image en PPM dans ce dossier. Sans `--out`, les images sont affichées à l'écran.
 
 7) Fait ! (`main.py`)
+
+Le flag `frame_period` correspond à un élément de la struct `mpeg2_sequence_s` étant elle même dans la struct `mpeg2_info_s`. Mais comme nous avions déjà choisi le format `CSV` nous l'avons log pour chaque frame même si la valeur est la même pour toute les frames de la vidéo.
+
 On a ajouté l'option `--pace` qui force la cadence d'affichage en images par seconde, par exemple, pour avoir 10 images par seconde :
 ```sh
 uv run main.py encoded_images/pendulum --pace 10
@@ -98,7 +108,7 @@ Avec `vlc -V x11 --deinterlace-mode bob videos/ts/cnn.ts`, VLC fait comme notre 
 ```
 Input #0, mpegts, from 'ctv.ts':
   Duration: 00:02:28.86, start: 43417.464456, bitrate: 9928 kb/s
-  Program 100 
+  Program 100
     Metadata:
       service_name    : 中視數位台
       service_provider: CTV
@@ -107,7 +117,7 @@ Input #0, mpegts, from 'ctv.ts':
       CPB properties: bitrate max/min/avg: 15000000/0/0 buffer size: 1835008 vbv_delay: N/A
   Stream #0:7[0x3ea]: Audio: mp2 ([4][0][0][0] / 0x0004), 48000 Hz, stereo, s16p, 128 kb/s, start 43419.410078
   Stream #0:5[0x3eb]: Audio: mp2 ([4][0][0][0] / 0x0004), 48000 Hz, mono, s16p, 128 kb/s, start 43419.350244
-  Program 101 
+  Program 101
     Metadata:
       service_name    : 中視新聞台
       service_provider: CTV
@@ -115,7 +125,7 @@ Input #0, mpegts, from 'ctv.ts':
     Side data:
       CPB properties: bitrate max/min/avg: 15000000/0/0 buffer size: 1835008 vbv_delay: N/A
   Stream #0:4[0x3f4]: Audio: mp2 ([4][0][0][0] / 0x0004), 48000 Hz, stereo, s16p, 128 kb/s, start 43418.306222
-  Program 102 
+  Program 102
     Metadata:
       service_name    : 中視綜藝台
       service_provider: CTV
@@ -123,7 +133,7 @@ Input #0, mpegts, from 'ctv.ts':
     Side data:
       CPB properties: bitrate max/min/avg: 15000000/0/0 buffer size: 1835008 vbv_delay: N/A
   Stream #0:2[0x3fe]: Audio: mp2 ([4][0][0][0] / 0x0004), 48000 Hz, stereo, s16p, 128 kb/s, start 43417.464456
-  Program 150 
+  Program 150
     Metadata:
       service_name    : Gemstar
       service_provider: CTV
@@ -132,12 +142,13 @@ Input #0, mpegts, from 'ctv.ts':
   No Program
   Stream #0:0[0x12]: Data: epg, start 43417.464456
 ```
-Les programmes vidéo sont 100, 101 et 102. Le PID du 3ᵉ flux vidéo est `0x3fd`.
+Les programmes vidéo sont 100, 101 et 102. Le PID du 3e flux vidéo est `0x3fd`.
 
 2) Fait ! (`scripts/setup.sh`, PGM dans `encoded_images/ctv3/`)
 ```sh
 ./mpeg2dec/src/mpeg2dec -t 0x3fd -o pgm videos/ts/ctv.ts
 ```
+Ici `progressive_frame` alterne entre 0 et 1 sur certaines périodes, par contre `progressive_sequence` est correcte dans ce cas. Donc `uv run main.py encoded_images/ctv3 --progressive_frame 0` corrige les problèmes.
 
 3) Pendant l'effet spécial sur le gâteau, quand on regarde field par field, l'image avance puis recule un peu à chaque frame : on dirait que la fille fait des allers-retours avec une crêpe dans sa poêle. Le reste de la vidéo avance normalement. Au montage, l'effet a dû être rendu puis ré-entrelacé avec le mauvais ordre de fields, alors que le flux est bottom field first.
 
@@ -158,10 +169,10 @@ Ici les flags sont fiables : on lance simplement `uv run main.py encoded_images/
 uv run main.py encoded_images/ctv3 --deinterlace_mode adaptive --threshold 10
 ```
 
-2) C'est sur les parties fixes de l'image qu'on voit le plus la différence : le logo GTV, le titre incrusté et le décor derrière la personne qui présente. En bob, ces zones sont en escalier et tremblent de haut en bas d'une image à l'autre, parce que chaque image n'a que la moitié des lignes. Avec le désentrelaceur adaptatif, ces zones passent en weave : on récupère les vraies lignes du field précédent et l'image redevient nette et stable.
+2) C'est sur les parties fixes de l'image qu'on voit le plus la différence : le logo GTV, le titre incrusté et le décor derrière la personne qui présente. En bob, ces zones sont en escalier et tremblent de haut en bas d'une image à l'autre, parce que chaque image n'a que la moitié des lignes. Avec le désentrelaceur adaptatif, ces zones passent en weave (on récupère les vraies lignes du field précédent et l'image redevient nette et stable).
 
-3) 
+3)
 ```sh
 vlc -V x11 --program=102 --deinterlace-mode x videos/ts/ctv.ts
 ```
-Sur le logo et le titre, VLC en mode X donne à peu près le même résultat que nous : c'est net et ça ne tremble pas. La différence se voit sur les bords qui bougent. VLC est plus lisse, alors que chez nous les bords en diagonale restent un peu en escalier, car dans les zones en mouvement on fait une simple moyenne des lignes voisines.
+Sur le logo et le titre, VLC en mode X donne à peu près le même résultat que nous. La différence se voit sur les bords qui bougent. VLC est plus lisse, alors que chez nous les bords en diagonale restent un peu en escalier, car dans les zones en mouvement on fait une simple moyenne des lignes voisines.
