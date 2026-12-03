@@ -16,7 +16,7 @@
 ### A:
 
 1) Après avoir visualisé toutes les vidéos, s'il faut en choisir une nous utiliserons `pendulum.m2v`, vu que dans la visualisation avec VLC le K du OK ne s'affiche pas comme on l'a vu en cours, ainsi que du jaggies.
-```
+```sh
 vlc -V x11 videos/elementary/pendulum.m2v
 vlc -V xvideo videos/elementary/pendulum.m2v
 ```
@@ -86,7 +86,7 @@ Le pid du flux vidéo est `0x1422`
 * 0: L'image fait des sauts de haut en bas, mais est bien désentrelacée
 
 4) `progressive_frame` dans `logs.csv` change par blocs de frames entre 0 et 1, et `top_field_first` est toujours égal à 1.
-Avec `vlc -V x11 --deinterlace-mode bob videos/ts/cnn.ts`, VLC fait comme notre programme : il ne désentrelace que les frames marquées `progressive_frame = 0`.
+Avec `vlc -V x11 --deinterlace-mode bob videos/ts/cnn.ts`, VLC fait comme notre programme : il ne désentrelace que les frames marquées `progressive_frame = 0`. Le problème vient donc du flux : tout le contenu est entrelacé, mais une partie des frames est marquée comme progressive.
 
 5) `progressive_sequence` vaut 0 dans toutes les vidéos : la séquence se déclare entrelacée, ce qui autorise des frames progressives ou entrelacées. Mais dans cnn, les frames marquées `progressive_frame = 1` ont un effet de peigne, donc elles sont en réalité entrelacées. L'encodeur semble avoir confondu « image codée en mode frame » (ou « image avec peu de mouvement ») avec « image progressive » : `progressive_frame` décrit la source (les deux fields capturés au même instant), pas la façon de coder l'image.
 
@@ -153,8 +153,15 @@ Ici les flags sont fiables : on lance simplement `uv run main.py encoded_images/
 
 ### D:
 
-1)
+1) Fait ! (`adaptive` dans `src/converter.py`, options `--deinterlace_mode` et `--threshold` dans `main.py`)
+```sh
+uv run main.py encoded_images/ctv3 --deinterlace_mode adaptive --threshold 10
+```
 
-2)
+2) C'est sur les parties fixes de l'image qu'on voit le plus la différence : le logo GTV, le titre incrusté et le décor derrière la personne qui présente. En bob, ces zones sont en escalier et tremblent de haut en bas d'une image à l'autre, parce que chaque image n'a que la moitié des lignes. Avec le désentrelaceur adaptatif, ces zones passent en weave : on récupère les vraies lignes du field précédent et l'image redevient nette et stable.
 
-3)
+3) 
+```sh
+vlc -V x11 --program=102 --deinterlace-mode x videos/ts/ctv.ts
+```
+Sur le logo et le titre, VLC en mode X donne à peu près le même résultat que nous : c'est net et ça ne tremble pas. La différence se voit sur les bords qui bougent. VLC est plus lisse, alors que chez nous les bords en diagonale restent un peu en escalier, car dans les zones en mouvement on fait une simple moyenne des lignes voisines.
